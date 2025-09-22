@@ -1,0 +1,170 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIDatabaseSystem - Query Interface</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>AIDatabaseSystem</h1>
+            
+        </header>
+
+        <section class="query-section">
+            <div class="input-group">
+                <label for="query-input">Enter your query in English, Hindi, or Marathi:</label>
+                <input type="text" id="query-input" placeholder="e.g., Show all customers" value="Show all customers">
+            </div>
+
+            <button id="execute-btn" class="btn">Execute Query</button>
+
+           
+        </section>
+
+        <div class="content">
+            <section class="recent-searches">
+                <h2 class="section-title">Recent Searches</h2>
+                <div id="recent-searches-list">
+                    
+                </div>
+            </section>
+
+            <section class="query-results">
+                <h2 class="section-title">Query Results</h2>
+                <div id="results-container">
+                    <div class="no-results">Execute a query to see results</div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const executeBtn = document.getElementById('execute-btn');
+            const queryInput = document.getElementById('query-input');
+            const resultsContainer = document.getElementById('results-container');
+            const recentSearchesList = document.getElementById('recent-searches-list');
+
+           
+            let recentSearches = JSON.parse(localStorage.getItem('recentSearches') || '[]');
+            renderRecentSearches();
+
+            executeBtn.addEventListener('click', executeQuery);
+            queryInput.addEventListener('keypress', function (e) {
+                if (e.key === 'Enter') executeQuery();
+            });
+
+            function executeQuery() {
+                const query = queryInput.value.trim();
+                if (!query) return;
+
+                
+                resultsContainer.innerHTML = '<div class="loading">Executing query...</div>';
+
+                fetch('/api/query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ query: query })
+                })
+                    .then(response => response.json())
+                    .then(data => {
+                        if (data.success) {
+                            displayResults(data);
+                            addToRecentSearches(query, data.count);
+                        } else {
+                            displayError(data.error);
+                        }
+                    })
+                    .catch(error => {
+                        displayError('Network error: ' + error.message);
+                    });
+            }
+
+            function displayResults(data) {
+                if (data.count === 0) {
+                    resultsContainer.innerHTML = '<div class="no-results">No results found</div>';
+                    return;
+                }
+
+                let tableHtml = `
+                        <div class="results-info">
+                           
+                            Results: ${data.count} rows
+                        </div>
+                        <table>
+                            <thead>
+                                <tr>
+                    `;
+
+                
+                data.columns.forEach(column => {
+                    tableHtml += `<th>${column}</th>`;
+                });
+                tableHtml += `</tr></thead><tbody>`;
+
+                
+                data.data.forEach(row => {
+                    tableHtml += `<tr>`;
+                    data.columns.forEach(column => {
+                        tableHtml += `<td>${row[column] !== null ? row[column] : 'NULL'}</td>`;
+                    });
+                    tableHtml += `</tr>`;
+                });
+
+                tableHtml += `</tbody></table>`;
+                resultsContainer.innerHTML = tableHtml;
+            }
+
+            function displayError(error) {
+                resultsContainer.innerHTML = `
+                        <div class="error">
+                            <strong>Error executing query:</strong> ${error}
+                        </div>
+                    `;
+            }
+
+            function addToRecentSearches(query, count) {
+                
+                const timestamp = new Date().toLocaleString();
+                recentSearches.unshift({ query, count, timestamp });
+
+                
+                if (recentSearches.length > 5) {
+                    recentSearches = recentSearches.slice(0, 5);
+                }
+
+                
+                localStorage.setItem('recentSearches', JSON.stringify(recentSearches));
+                renderRecentSearches();
+            }
+
+            function renderRecentSearches() {
+                if (recentSearches.length === 0) {
+                    recentSearchesList.innerHTML = '<div class="no-searches">No recent searches</div>';
+                    return;
+                }
+
+                let html = '';
+                recentSearches.forEach(search => {
+                    html += `
+                            <div class="search-item">
+                                <div>
+                                    <strong>${search.query}</strong>
+                                    <div class="timestamp">${search.timestamp}</div>
+                                </div>
+                                <span class="results-count">${search.count} results</span>
+                            </div>
+                        `;
+                });
+
+                recentSearchesList.innerHTML = html;
+            }
+        });
+    </script>
+</body>
+</html>
